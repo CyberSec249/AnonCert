@@ -1,0 +1,56 @@
+part,scheme,op,workers,tps,ok,sent,seconds
+tx,AnonCert,issue,1,1.8849511037751652,50,50,26.525887011000123
+tx,AnonCert,revoke,1,1.9260697854307014,50,50,25.95959937600037
+tx,CertChain,register,1,1.9184056225777644,50,50,26.063309767000646
+tx,CertChain,revoke,1,1.922085021195599,50,50,26.013417434000075
+tx,PROCESS,revocation info,1,1.895319761136636,50,50,26.380772798999715
+tx,AnonCert,issue,4,6.999439529084012,200,200,28.573716390999834
+tx,AnonCert,revoke,4,6.896855779635391,200,200,28.998721502999615
+tx,CertChain,register,4,7.7827344254004105,200,200,25.69790886699957
+tx,CertChain,revoke,4,7.71118743946792,200,200,25.93634269300037
+tx,PROCESS,revocation info,4,6.874880222227442,200,200,29.09141592800006
+tx,AnonCert,issue,8,13.188260145325904,400,400,30.33000529199944
+tx,AnonCert,revoke,8,13.485051174081113,400,400,29.662475494999853
+tx,CertChain,register,8,15.465312095942215,400,400,25.864334163999956
+tx,CertChain,revoke,8,15.453524263605633,400,400,25.88406328400015
+tx,PROCESS,revocation info,8,13.726884987284192,400,400,29.1398959320004
+tx,AnonCert,issue,16,23.689965871437312,800,800,33.76957165499971
+tx,AnonCert,revoke,16,24.792153144073925,800,800,32.268274375000146
+tx,CertChain,register,16,31.030905159553548,800,800,25.78074973599996
+tx,CertChain,revoke,16,31.038984049479613,800,800,25.77403947000039
+tx,PROCESS,revocation info,16,23.533361549428395,800,800,33.99429351899926
+tx,AnonCert,issue,32,37.84750480058794,1600,1600,42.2749137210003
+tx,AnonCert,revoke,32,39.89846242093915,1600,1600,40.10179598200011
+tx,CertChain,register,32,62.342020170366304,1600,1600,25.664872514999843
+tx,CertChain,revoke,32,61.94530992857027,1600,1600,25.829235528000027
+tx,PROCESS,revocation info,32,38.001098229744834,1600,1600,42.10404631799884
+verify,AnonCert,full verification,1,82.3,,,
+verify,CertChain,full verification,1,687.8,,,
+verify,PROCESS,full verification,1,220.0,,,
+verify,AnonCert,revocation check only,1,142600.3,,,
+verify,CertChain,revocation check only,1,855.1,,,
+verify,PROCESS,revocation check only,1,236.0,,,
+verify,AnonCert,full verification,4,328.7,,,
+verify,CertChain,full verification,4,730.4,,,
+verify,PROCESS,full verification,4,153.1,,,
+verify,AnonCert,revocation check only,4,584512.9,,,
+verify,CertChain,revocation check only,4,1204.5,,,
+verify,PROCESS,revocation check only,4,169.1,,,
+verify,AnonCert,full verification,8,580.9,,,
+verify,CertChain,full verification,8,640.5,,,
+verify,PROCESS,full verification,8,159.1,,,
+verify,AnonCert,revocation check only,8,914970.3,,,
+verify,CertChain,revocation check only,8,1067.9,,,
+verify,PROCESS,revocation check only,8,177.7,,,
+verify,AnonCert,full verification,16,583.4,,,
+verify,CertChain,full verification,16,688.7,,,
+verify,PROCESS,full verification,16,163.4,,,
+verify,AnonCert,revocation check only,16,942974.7,,,
+verify,CertChain,revocation check only,16,1139.3,,,
+verify,PROCESS,revocation check only,16,179.4,,,
+verify,AnonCert,full verification,32,586.7,,,
+verify,CertChain,full verification,32,722.0,,,
+verify,PROCESS,full verification,32,164.1,,,
+verify,AnonCert,revocation check only,32,949669.7,,,
+verify,CertChain,revocation check only,32,814.3,,,
+verify,PROCESS,revocation check only,32,180.5,,,

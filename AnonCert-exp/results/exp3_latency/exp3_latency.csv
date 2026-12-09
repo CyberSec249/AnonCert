@@ -1,0 +1,6 @@
+scheme,runs,cid_recompute_ms,vrf_challenge_response_ms,signature_ms,validity_period_ms,revocation_check_ms,total_ms,total_std_ms,sync_ms,sync_bytes,wrong_decisions,history_check_ms,ownership_proof_ms,chain_lookups,query_bytes
+AnonCert (lightweight),200,0.0746,8.7365,2.9186,0.0015,0.0519,11.7831,0.4576,70.5,266944,0,,,,
+AnonCert (full verifier),200,0.08,8.7337,2.9326,0.0016,0.0493,11.7997,0.4863,69.4,266944,0,0.0026,,,
+CertChain,200,,,0.0914,0.0089,1.2308,1.4721,0.1922,,,0,,0.141,0,
+"PROCESS (len=200, num=2)",200,,,0.0966,0.0096,5.8985,6.179,0.3415,,,0,,0.1743,,198
+"PROCESS (len=800, num=2)",200,,,0.0979,0.0097,6.2568,6.5429,0.3282,,,0,,0.1786,,648

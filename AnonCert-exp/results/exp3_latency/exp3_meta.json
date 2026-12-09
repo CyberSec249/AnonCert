@@ -1,0 +1,11 @@
+{
+  "backend": "fisco",
+  "background_revoked": 8000,
+  "bccbf": {
+    "mu": 32768,
+    "W": 64,
+    "w": 4,
+    "kappa": 16,
+    "fpr": 2.3515368253244648e-11
+  }
+}

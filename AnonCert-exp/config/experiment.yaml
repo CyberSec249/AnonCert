@@ -1,0 +1,63 @@
+# AnonCert experiment configuration (full scale, FISCO BCOS 3.x Air on the VM)
+backend: fisco            # fisco | mock
+results_dir: results
+
+fisco:
+  python_sdk: ~/python-sdk     # cloned FISCO-BCOS/python-sdk
+  build_dir: build             # compiled contracts (scripts/compile_contracts.sh)
+  nodes: 4                     # FISCO nodes = PROCESS node services
+  account_password: "anoncert123"
+
+anoncert:
+  N: 7                         # default number of CAs
+  t: 3                         # default threshold (N >= 3t - 2)
+  max_N: 16                    # accounts created for CAs
+  L_si: 256                    # padded subject information length (bytes)
+  validity_days: 365
+  bccbf: {W: 32, w: 4, kappa: 8}
+
+dataset:
+  total_certs: 1000000
+  revocation_rates: [0.02, 0.04, 0.06, 0.08, 0.10]
+  default_rate: 0.08           # 8% of valid certificates are revoked (Liu et al., IMC 2015)
+
+exp1_accuracy:
+  memory_kb: [64, 128, 256, 512, 1024, 2048]
+  fixed_memory_kb: 512         # for the FPR-vs-revocation-rate curve
+  queries: 1000000             # non-revoked certificates queried
+  cgbf_queries: 100000
+  cbf_k_max: 16
+
+exp2_overhead:
+  ops: 200                     # on-chain revocations per scheme for gas measurement
+  process_batch: [1, 10, 100]  # PROCESS revocations per BORL node
+  target_fpr: 0.001            # sizing of filters for the storage curves
+  total_certs_list: [2000000, 4000000, 6000000, 8000000, 10000000]
+
+exp3_latency:
+  background_certs: 100000     # background population for filter state
+  test_certs: 20               # certificates issued per scheme (half revoked)
+  runs: 200                    # status checks per scheme
+  memory_kb: 256               # BCCBF / CBF memory
+  process_len: [200, 800]
+  process_num: 2
+
+exp4_tracing:
+  history_lengths: [1, 2, 4, 8, 16, 32]
+  runs: 20
+
+exp5_privacy:
+  lens: [200, 400, 600, 800, 1000]
+  nums: [2, 3, 4, 5]
+  runs: 100
+
+exp6_ablation:
+  Nt: [[4, 2], [7, 3], [10, 4], [13, 5], [16, 6]]
+  runs: 20
+
+exp7_throughput:
+  workers: [1, 4, 8, 16, 32]
+  tx_per_worker: 50
+  verify_seconds: 10           # per point of (b) and (c)
+  process_len: 200
+  process_num: 2

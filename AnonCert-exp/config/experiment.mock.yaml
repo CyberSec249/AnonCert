@@ -1,0 +1,29 @@
+# Small-scale configuration for a quick smoke test without FISCO BCOS.
+# Gas values on the mock backend are EVM-style estimates.
+backend: mock
+results_dir: results_mock
+
+fisco: {python_sdk: ~/python-sdk, build_dir: build, nodes: 4, account_password: "anoncert123"}
+
+mock: {rpc_delay_ms: 1.0}      # emulated RPC round trip for contract calls
+
+anoncert:
+  N: 4
+  t: 2
+  max_N: 7
+  L_si: 256
+  validity_days: 365
+  bccbf: {W: 32, w: 4, kappa: 8}
+
+dataset:
+  total_certs: 20000
+  revocation_rates: [0.04, 0.08]
+  default_rate: 0.08
+
+exp1_accuracy: {memory_kb: [2, 4, 8], fixed_memory_kb: 4, queries: 20000, cgbf_queries: 2000, cbf_k_max: 16}
+exp2_overhead: {ops: 10, process_batch: [1, 10], target_fpr: 0.001, total_certs_list: [20000, 40000]}
+exp3_latency: {background_certs: 5000, test_certs: 4, runs: 10, memory_kb: 16, process_len: [64], process_num: 2}
+exp4_tracing: {history_lengths: [1, 2, 4], runs: 3}
+exp5_privacy: {lens: [64, 128], nums: [2, 3], runs: 5}
+exp6_ablation: {Nt: [[4, 2], [7, 3]], runs: 2}
+exp7_throughput: {workers: [1, 2], tx_per_worker: 5, verify_seconds: 1}

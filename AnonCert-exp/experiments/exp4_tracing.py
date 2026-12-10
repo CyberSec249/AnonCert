@@ -8,6 +8,7 @@
 """
 from common import COLORS, backend, load_config, mean_std, outdir, parse_args, setup_plot, write_csv
 
+import math  # noqa: E402
 import time  # noqa: E402
 
 from acx.anoncert.system import AnonCertSystem, Subject, Verifier  # noqa: E402
@@ -25,6 +26,21 @@ def trace_rpc_anoncert(be, contract, cid):
     return hops
 
 
+def certchain_params(cfg):
+    """CertChain configuration of exp2: both CBFs sized for the target FPR, k = round(-ln f / ln 2).
+
+    Using the same configuration in exp2 and exp4 keeps the CertChain gas figures consistent.
+    """
+    f = cfg["exp2_overhead"]["target_fpr"]
+    total = int(cfg["dataset"]["total_certs"])
+    n_rev = int(total * cfg["dataset"]["default_rate"])
+
+    def m(n):
+        return math.ceil(-n * math.log(f) / math.log(2) ** 2)
+
+    return dict(m1=m(total - n_rev), m2=m(n_rev), k=max(1, round(-math.log(f) / math.log(2))))
+
+
 def build_anoncert_history(sysA, iss, h):
     """Issue + alternating revoke / rollback until the history has h records."""
     n = 1
@@ -37,7 +53,9 @@ def build_anoncert_history(sysA, iss, h):
 
 
 def main():
-    args = parse_args(__doc__)
+    args = parse_args(__doc__, extra=lambda ap: ap.add_argument(
+        "--part", choices=("all", "cost", "tracing"), default="all",
+        help="cost: only (a) per-record cost; tracing: only (b) history tracing"))
     cfg = load_config(args.config)
     E, A = cfg["exp4_tracing"], cfg["anoncert"]
     out = outdir(cfg, "exp4_tracing")
@@ -45,8 +63,22 @@ def main():
     print(f"[exp4] backend={be.name}")
     p = BCCBF.optimal_params(512 * 8192, 80000, A["bccbf"]["w"])
     sysA = AnonCertSystem(be, A["N"], A["t"], p, escrow_cache=f"{cfg['results_dir']}/params", L_si=A["L_si"])
-    cc = CertChainSystem(be, A["N"], m1=1 << 20, m2=1 << 17, k=8)
+    cp = certchain_params(cfg)
+    print(f"[exp4] CertChain m1={cp['m1']} m2={cp['m2']} k={cp['k']} (same as exp2)")
+    cc = CertChainSystem(be, A["N"], m1=cp["m1"], m2=cp["m2"], k=cp["k"])
 
+    summary, trows = [], []
+    if args.part in ("all", "cost"):
+        summary = part_cost(E, be, sysA, cc, out)
+    if args.part in ("all", "tracing"):
+        trows = part_tracing(E, be, sysA, cc, out)
+    if args.part == "all":
+        quick_plot(summary, trows, out)
+    be.close()
+    print("[exp4] done")
+
+
+def part_cost(E, be, sysA, cc, out):
     # ---------------- (a) per-record cost ----------------
     rec_rows = []
     for _ in range(E["runs"]):
@@ -79,7 +111,12 @@ def main():
         summary.append(dict(scheme=key[0], op=key[1], gas_mean=round(mean_std(r["gas"] for r in sel)[0]),
                             storage_bytes=sel[0]["storage_bytes"], gas_is_estimate=be.gas_is_estimate))
     write_csv(f"{out}/exp4_record_cost.csv", summary)
+    for row in summary:
+        print(f"  {row['scheme']:9s} {row['op']:8s} gas {row['gas_mean']}")
+    return summary
 
+
+def part_tracing(E, be, sysA, cc, out):
     # ---------------- (b) history tracing ----------------
     trows = []
     for h in E["history_lengths"]:
@@ -109,7 +146,10 @@ def main():
         print(f"  h={h}: AnonCert RPC {trows[-3]['ms']:.2f} ms, local {trows[-2]['ms']:.4f} ms, "
               f"CertChain RPC {trows[-1]['ms']:.2f} ms")
     write_csv(f"{out}/exp4_history_tracing.csv", trows)
+    return trows
 
+
+def quick_plot(summary, trows, out):
     plt = setup_plot()
     fig, axes = plt.subplots(1, 2, figsize=(10, 3.4))
     ops = sorted({s["op"] for s in summary})
@@ -128,8 +168,6 @@ def main():
     axes[1].legend(fontsize=8)
     fig.savefig(f"{out}/exp4_tracing.pdf")
     fig.savefig(f"{out}/exp4_tracing.png")
-    be.close()
-    print("[exp4] done")
 
 
 if __name__ == "__main__":

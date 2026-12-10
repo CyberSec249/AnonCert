@@ -3,6 +3,6 @@ AnonCert,issue,145300,96,True
 AnonCert,revoke,306736,96,True
 AnonCert,rollback,246224,96,True
 AnonCert,update,306736,96,True
-CertChain,issue,684484,608,True
-CertChain,revoke,684920,608,True
-CertChain,update,702532,608,True
+CertChain,issue,728768,608,True
+CertChain,revoke,739288,608,True
+CertChain,update,756900,608,True

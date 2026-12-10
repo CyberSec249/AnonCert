@@ -10,6 +10,7 @@ otherwise the first use of a role inside a measured region would include it.
 """
 from __future__ import annotations
 
+import collections
 import contextlib
 import itertools
 import json
@@ -34,7 +35,7 @@ class FiscoBackend(Backend):
     name = "fisco"
     gas_is_estimate = False
 
-    def __init__(self, sdk_path: str, build_dir: str, accounts: dict, password: str):
+    def __init__(self, sdk_path: str, build_dir: str, accounts: dict, password: str, tx_timeout: float = 60.0):
         """accounts: role -> keystore file name inside <sdk>/bin/accounts."""
         self.sdk_path = os.path.abspath(sdk_path)
         self.build_dir = os.path.abspath(build_dir)
@@ -47,6 +48,7 @@ class FiscoBackend(Backend):
 
         self._cfg = client_config
         self._Client = Bcos3Client
+        _harden_callback_futures(tx_timeout)
         cfg = self._cfg
         cfg.bcos3_lib_path = os.path.join(self.sdk_path, "bcos3sdklib")
         cfg.bcos3_config_file = os.path.join(self.sdk_path, "bcos3sdklib", "bcos3_sdk_config.ini")
@@ -224,6 +226,45 @@ class FiscoBackend(Backend):
                 pass
 
 
+_KEEP_SECONDS = 180.0
+
+
+def _harden_callback_futures(tx_timeout: float):
+    """Two fixes for python-sdk under heavy load (patched once per process).
+
+    1. BcosCallbackFuture.wait() gives up after 5 s by default; under saturation a
+       receipt can take longer, and the call then fails although the transaction is
+       committed later. The wait is raised to `tx_timeout`.
+    2. The ctypes callbacks live only as long as their future. If a wait times out and
+       the future is garbage-collected, the C SDK later calls freed memory when the
+       late response arrives and the process crashes. Futures are therefore kept alive
+       for a few minutes after creation.
+    """
+    try:
+        from bcos3sdk import bcos3callbackfuture as mod
+    except Exception:  # noqa: BLE001  (other SDK layout: leave it alone)
+        return
+    cls = getattr(mod, "BcosCallbackFuture", None)
+    if cls is None or getattr(cls, "_acx_hardened", False):
+        return
+    keep = collections.deque()
+    keep_lock = threading.Lock()
+    orig_init, orig_wait = cls.__init__, cls.wait
+
+    def __init__(self, *args, **kwargs):
+        orig_init(self, *args, **kwargs)
+        now = time.monotonic()
+        with keep_lock:
+            keep.append((now, self))
+            while keep and now - keep[0][0] > _KEEP_SECONDS:
+                keep.popleft()
+
+    def wait(self, timeout=5):
+        return orig_wait(self, max(timeout or 0, tx_timeout))
+
+    cls.__init__, cls.wait, cls._acx_hardened = __init__, wait, True
+
+
 def make_backend(cfg: dict) -> Backend:
     """Create the backend selected in config/experiment.yaml."""
     if cfg["backend"] == "mock":
@@ -235,4 +276,5 @@ def make_backend(cfg: dict) -> Backend:
     roles = {"admin": "admin.keystore"}
     roles.update({f"ca{i}": f"ca{i}.keystore" for i in range(1, cfg["anoncert"]["max_N"] + 1)})
     roles.update({f"node{i}": f"node{i}.keystore" for i in range(1, f["nodes"] + 1)})
-    return FiscoBackend(f["python_sdk"], f["build_dir"], roles, f["account_password"])
+    return FiscoBackend(f["python_sdk"], f["build_dir"], roles, f["account_password"],
+                        tx_timeout=f.get("tx_timeout", 60.0))

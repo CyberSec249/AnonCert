@@ -18,10 +18,12 @@ import yaml  # noqa: E402
 from acx.crypto.hashes import keccak256  # noqa: E402
 
 
-def parse_args(desc: str):
-    ap = argparse.ArgumentParser(description=desc)
+def parse_args(desc: str, extra=None):
+    ap = argparse.ArgumentParser(description=desc, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "experiment.yaml"))
     ap.add_argument("--quick", action="store_true", help="use tiny parameters (smoke test)")
+    if extra:
+        extra(ap)
     return ap.parse_args()
 
 

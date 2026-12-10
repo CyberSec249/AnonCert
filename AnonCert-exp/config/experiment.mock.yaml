@@ -26,4 +26,4 @@ exp3_latency: {background_certs: 5000, test_certs: 4, runs: 10, memory_kb: 16, p
 exp4_tracing: {history_lengths: [1, 2, 4], runs: 3}
 exp5_privacy: {lens: [64, 128], nums: [2, 3], runs: 5}
 exp6_ablation: {Nt: [[4, 2], [7, 3]], runs: 2}
-exp7_throughput: {workers: [1, 4], clients_per_role: 2, tx_seconds: 0.5, verify_workers: [1, 2], verify_seconds: 1}
+exp7_throughput: {workers: [1, 4], clients_per_role: 2, ramp_seconds: 0.2, tx_seconds: 0.5, verify_workers: [1, 2], verify_seconds: 1}

@@ -7,6 +7,7 @@ fisco:
   build_dir: build             # compiled contracts (scripts/compile_contracts.sh)
   nodes: 4                     # FISCO nodes = PROCESS node services
   account_password: "anoncert123"
+  tx_timeout: 60               # seconds to wait for a receipt (python-sdk default is 5)
 
 anoncert:
   N: 7                         # default number of CAs
@@ -57,8 +58,9 @@ exp6_ablation:
 
 exp7_throughput:
   workers: [1, 8, 32, 64, 128, 256]    # (a) concurrent load threads
-  clients_per_role: 4                  # (a) SDK clients per CA account, shared by the load threads
-  tx_seconds: 20                       # (a) duration of each load point
+  clients_per_role: 8                  # (a) SDK clients per CA account, shared by the load threads
+  ramp_seconds: 5                      # (a) warm-up of each load point, not counted
+  tx_seconds: 20                       # (a) measured steady-state window of each load point
   verify_workers: [1, 2, 4, 8, 16, 32] # (b)(c) concurrent verifier processes
   verify_seconds: 10                   # (b)(c) duration of each point
   process_len: 200

@@ -15,9 +15,15 @@ the PROCESS node services run in their own processes as well.
 
 Results are written to results/exp7_throughput/exp7_throughput.csv after every
 measurement, so a failure in a later part does not lose the earlier ones.
+
+Rerun only one part (rows of the other part already in the CSV are kept):
+    python experiments/exp7_throughput.py --part tx                 # (a) only
+    python experiments/exp7_throughput.py --part tx --workers 256   # (a) at 256 clients only
+    python experiments/exp7_throughput.py --part verify             # (b)(c) only
 """
 from common import COLORS, backend, load_config, outdir, parse_args, setup_plot, write_csv
 
+import csv  # noqa: E402
 import faulthandler  # noqa: E402
 import multiprocessing as mp  # noqa: E402
 import os  # noqa: E402
@@ -37,39 +43,48 @@ from acx.filters.bccbf import BCCBF  # noqa: E402
 
 
 # --------------------------------------------------------------------------- (a) on-chain load
-def tx_load(workers: int, seconds: float, job):
-    """`workers` threads call job(worker_id) back to back for `seconds`.
+def tx_load(workers: int, seconds: float, job, ramp: float = 0.0):
+    """`workers` threads call job(worker_id) back to back for ramp + seconds.
 
-    job returns a Receipt, or None when that worker has nothing left to send."""
-    stop = time.perf_counter() + seconds
+    job returns a Receipt, or None when that worker has nothing left to send.
+    Only transactions confirmed inside the steady-state window [ramp, ramp + seconds]
+    are counted, so the initial burst of all threads does not distort the rate."""
+    t0 = time.perf_counter()
+    stop = t0 + ramp + seconds
 
     def worker(wk):
-        ok = sent = err = 0
-        lat = []
+        recs, errs = [], []
         while time.perf_counter() < stop:
             try:
                 r = job(wk)
-            except Exception:  # noqa: BLE001  (counted, the run continues)
-                err += 1
+            except Exception as e:  # noqa: BLE001  (counted and reported, the run continues)
+                errs.append(f"{type(e).__name__}: {e}"[:200])
+                time.sleep(0.05)
                 continue
             if r is None:
                 break
-            sent += 1
-            ok += 1 if r.ok else 0
-            lat.append(r.latency_ms)
-        return ok, sent, err, lat
+            recs.append((time.perf_counter(), r.ok, r.latency_ms))
+        return recs, errs
 
-    t0 = time.perf_counter()
     with ThreadPoolExecutor(max_workers=workers) as pool:
         res = list(pool.map(worker, range(workers)))
-    elapsed = time.perf_counter() - t0
-    ok = sum(r[0] for r in res)
-    lat = [x for r in res for x in r[3]]
-    return dict(tps=ok / elapsed, ok=ok, sent=sum(r[1] for r in res), errors=sum(r[2] for r in res),
-                seconds=elapsed, latency_ms=statistics.mean(lat) if lat else 0.0)
+    recs = [x for r in res for x in r[0]]
+    errs = [e for r in res for e in r[1]]
+    w_start = t0 + ramp
+    w_end = min(stop, max((t for t, _, _ in recs), default=stop))  # item-limited phases may end early
+    win = [x for x in recs if w_start <= x[0] <= w_end]
+    if not win or w_end - w_start < 0.2 * seconds:  # fall back to the whole run
+        w_start, w_end, win = t0, max((t for t, _, _ in recs), default=stop), recs
+    span = max(w_end - w_start, 1e-9)
+    lat = sorted(x[2] for x in win if x[1])
+    ok = sum(1 for x in win if x[1])
+    return dict(tps=ok / span, ok=ok, sent=len(win), errors=len(errs), seconds=span,
+                latency_ms=statistics.mean(lat) if lat else 0.0,
+                latency_p95_ms=lat[int(0.95 * (len(lat) - 1))] if lat else 0.0,
+                first_error=errs[0] if errs else "")
 
 
-def onchain_part(be, cfg, E, sysA, cc, rows, save):
+def onchain_part(be, cfg, E, sysA, cc, rows, save, levels):
     A = cfg["anoncert"]
     N = A["N"]
     unit = be.time_unit_per_second()
@@ -86,9 +101,9 @@ def onchain_part(be, cfg, E, sysA, cc, rows, save):
     be.set_shared(True)
     if be.name != "mock":
         print(f"  {cpr} SDK clients per account ready in {time.perf_counter() - t0:.1f}s", flush=True)
-    secs = E["tx_seconds"]
+    secs, ramp = E["tx_seconds"], E.get("ramp_seconds", 0.0)
     try:
-        for w in E["workers"]:
+        for w in levels:
             issued = [[] for _ in range(w)]
             registered = [[] for _ in range(w)]
             pre = {}
@@ -139,18 +154,18 @@ def onchain_part(be, cfg, E, sysA, cc, rows, save):
                                             ("PROCESS", "revocation info", pr_submit, None)):
                 if before:
                     before()
-                m = tx_load(w, secs, job)
+                m = tx_load(w, secs, job, ramp)
                 rows.append(dict(part="tx", scheme=scheme, op=op, workers=w, **m))
                 save()
-                warn = f"  !! {m['errors']} errors" if m["errors"] else ""
+                warn = f"  !! {m['errors']} errors, e.g. {m['first_error']}" if m["errors"] else ""
                 print(f"  w={w:3d} {scheme:9s} {op:16s} {m['tps']:8.1f} tx/s  latency {m['latency_ms']:7.1f} ms "
-                      f"({m['ok']}/{m['sent']} ok){warn}", flush=True)
+                      f"(p95 {m['latency_p95_ms']:.0f} ms, {m['ok']}/{m['sent']} ok){warn}", flush=True)
     finally:
         be.set_shared(False)
 
 
 # --------------------------------------------------------------------------- (b)(c) verification
-def verify_part(be, cfg, E, sysA, cc, ps, rows, save):
+def verify_part(be, cfg, E, sysA, cc, ps, rows, save, levels):
     secs = E["verify_seconds"]
     length, num = E.get("process_len", 200), E.get("process_num", 2)
     certs = [sysA.issue(Subject(f"tp-{i}".encode())) for i in range(4)]
@@ -168,7 +183,6 @@ def verify_part(be, cfg, E, sysA, cc, ps, rows, save):
                           ca_pk=public_key_der(cc.cas[1].pk), certs=ccerts)
     pr_payload = dict(certs=pcerts, ca_pk=public_key_der(ps.cas[1].pk), m=ps.cgbf.m, k=ps.cgbf.k,
                       ports=ps.ports, length=length, num=num)
-    levels = E.get("verify_workers", E["workers"])
     for scheme, ctx, init, args, task in (
             ("AnonCert", fork, W.init_anoncert, (v, certs), W.anoncert_task),
             ("CertChain", cc_ctx, W.init_certchain, (cc_payload, cc_ctx.Lock()), W.certchain_task),
@@ -187,14 +201,45 @@ def verify_part(be, cfg, E, sysA, cc, ps, rows, save):
             pool.close()
 
 
+def _load_rows(path):
+    if not os.path.exists(path):
+        return []
+    out = []
+    with open(path, newline="") as f:
+        for r in csv.DictReader(f):
+            for k, v in r.items():
+                if k in ("part", "scheme", "op", "first_error"):
+                    continue
+                try:
+                    r[k] = float(v) if v not in ("", None) else ""
+                except ValueError:
+                    pass
+            r["workers"] = int(r["workers"])
+            out.append(r)
+    return out
+
+
 def main():
     faulthandler.enable()  # print a stack trace even if a native library crashes
-    args = parse_args(__doc__)
+
+    def extra(ap):
+        ap.add_argument("--part", choices=("all", "tx", "verify"), default="all",
+                        help="tx = (a) on-chain throughput, verify = (b)(c) verification throughput")
+        ap.add_argument("--workers", type=int, nargs="+",
+                        help="concurrency levels to (re)measure instead of those in the config")
+
+    args = parse_args(__doc__, extra)
     cfg = load_config(args.config)
     E, A = cfg["exp7_throughput"], cfg["anoncert"]
     out = outdir(cfg, "exp7_throughput")
     csv_path = f"{out}/exp7_throughput.csv"
+    tx_levels = args.workers or E["workers"]
+    verify_levels = args.workers or E.get("verify_workers", E["workers"])
     rows, failed = [], []
+    if args.part != "all":  # keep what was measured before, replace only what is rerun now
+        redo = {"tx": ("tx", tx_levels), "verify": ("verify", verify_levels)}[args.part]
+        rows = [r for r in _load_rows(csv_path) if not (r["part"] == redo[0] and r["workers"] in redo[1])]
+        print(f"[exp7] keeping {len(rows)} rows from {csv_path}", flush=True)
 
     def save():
         write_csv(csv_path, rows, quiet=True)
@@ -207,10 +252,13 @@ def main():
     cc = CertChainSystem(be, N, m1=1 << 20, m2=1 << 17, k=8)
     ps = ProcessSystem(be, N, n_total=100000, n_revoked_capacity=20000, n_nodes=cfg["fisco"]["nodes"],
                        base_port=18800)
+    parts = [("tx", "(a) on-chain throughput", lambda: onchain_part(be, cfg, E, sysA, cc, rows, save, tx_levels)),
+             ("verify", "(b)(c) verification throughput",
+              lambda: verify_part(be, cfg, E, sysA, cc, ps, rows, save, verify_levels))]
     try:
-        for name, part in (("(a) on-chain throughput", lambda: onchain_part(be, cfg, E, sysA, cc, rows, save)),
-                           ("(b)(c) verification throughput",
-                            lambda: verify_part(be, cfg, E, sysA, cc, ps, rows, save))):
+        for key, name, part in parts:
+            if args.part not in ("all", key):
+                continue
             print(f"[exp7] {name}", flush=True)
             try:
                 part()
@@ -221,6 +269,7 @@ def main():
     finally:
         ps.close()
         be.close()
+    rows.sort(key=lambda r: (r["part"] != "tx", r["workers"]))
     write_csv(csv_path, rows)
 
     plt = setup_plot()

@@ -1,0 +1,15 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# macOS
+.DS_Store
+
+# generated locally (smoke tests, logs, compiled contracts, downloaded solc)
+logs/
+results_mock/
+build/
+bin/
+
+# chain accounts never belong in the repository
+*.keystore

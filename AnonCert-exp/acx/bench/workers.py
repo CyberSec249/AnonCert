@@ -106,7 +106,8 @@ def process_task(args):
     it, ca_pk = itertools.cycle(_S["certs"]), _S["ca_pk"]
 
     def rev(iss):
-        return revocation_check(revocation_status(iss.der), _S["index"], _S["ports"], _S["length"], _S["num"])
+        return revocation_check(revocation_status(iss.der), _S["index"], _S["ports"], _S["length"], _S["num"],
+                                keepalive=True)
 
     if mode == "full":
         def fn():

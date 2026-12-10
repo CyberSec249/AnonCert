@@ -55,7 +55,7 @@ def outdir(cfg, name: str) -> str:
     return d
 
 
-def write_csv(path: str, rows: list):
+def write_csv(path: str, rows: list, quiet: bool = False):
     if not rows:
         return
     keys = list(rows[0].keys())
@@ -67,7 +67,8 @@ def write_csv(path: str, rows: list):
         w = csv.DictWriter(f, fieldnames=keys)
         w.writeheader()
         w.writerows(rows)
-    print(f"  -> {os.path.relpath(path, ROOT)} ({len(rows)} rows)")
+    if not quiet:
+        print(f"  -> {os.path.relpath(path, ROOT)} ({len(rows)} rows)")
 
 
 def write_json(path: str, obj):

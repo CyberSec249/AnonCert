@@ -12,13 +12,19 @@
     CertChain checkStatus RPC, PROCESS Alg. 7 range queries.
 In (b) and (c) every verifier is a separate process for all three schemes, and
 the PROCESS node services run in their own processes as well.
+
+Results are written to results/exp7_throughput/exp7_throughput.csv after every
+measurement, so a failure in a later part does not lose the earlier ones.
 """
 from common import COLORS, backend, load_config, outdir, parse_args, setup_plot, write_csv
 
+import faulthandler  # noqa: E402
 import multiprocessing as mp  # noqa: E402
 import os  # noqa: E402
 import statistics  # noqa: E402
+import sys  # noqa: E402
 import time  # noqa: E402
+import traceback  # noqa: E402
 from concurrent.futures import ThreadPoolExecutor  # noqa: E402
 
 from acx.anoncert.system import AnonCertSystem, Subject, Verifier  # noqa: E402
@@ -63,7 +69,7 @@ def tx_load(workers: int, seconds: float, job):
                 seconds=elapsed, latency_ms=statistics.mean(lat) if lat else 0.0)
 
 
-def onchain_part(be, cfg, E, sysA, cc, rows):
+def onchain_part(be, cfg, E, sysA, cc, rows, save):
     A = cfg["anoncert"]
     N = A["N"]
     unit = be.time_unit_per_second()
@@ -135,6 +141,7 @@ def onchain_part(be, cfg, E, sysA, cc, rows):
                     before()
                 m = tx_load(w, secs, job)
                 rows.append(dict(part="tx", scheme=scheme, op=op, workers=w, **m))
+                save()
                 warn = f"  !! {m['errors']} errors" if m["errors"] else ""
                 print(f"  w={w:3d} {scheme:9s} {op:16s} {m['tps']:8.1f} tx/s  latency {m['latency_ms']:7.1f} ms "
                       f"({m['ok']}/{m['sent']} ok){warn}", flush=True)
@@ -143,7 +150,7 @@ def onchain_part(be, cfg, E, sysA, cc, rows):
 
 
 # --------------------------------------------------------------------------- (b)(c) verification
-def verify_part(be, cfg, E, sysA, cc, ps, rows):
+def verify_part(be, cfg, E, sysA, cc, ps, rows, save):
     secs = E["verify_seconds"]
     length, num = E.get("process_len", 200), E.get("process_num", 2)
     certs = [sysA.issue(Subject(f"tp-{i}".encode())) for i in range(4)]
@@ -162,7 +169,6 @@ def verify_part(be, cfg, E, sysA, cc, ps, rows):
     pr_payload = dict(certs=pcerts, ca_pk=public_key_der(ps.cas[1].pk), m=ps.cgbf.m, k=ps.cgbf.k,
                       ports=ps.ports, length=length, num=num)
     levels = E.get("verify_workers", E["workers"])
-    found = {}
     for scheme, ctx, init, args, task in (
             ("AnonCert", fork, W.init_anoncert, (v, certs), W.anoncert_task),
             ("CertChain", cc_ctx, W.init_certchain, (cc_payload, cc_ctx.Lock()), W.certchain_task),
@@ -174,39 +180,48 @@ def verify_part(be, cfg, E, sysA, cc, ps, rows):
             for w in levels:
                 for mode, label in (("full", "full verification"), ("status", "revocation check only")):
                     tps = pool.measure(task, w, secs, mode)
-                    found[(scheme, label, w)] = tps
+                    rows.append(dict(part="verify", scheme=scheme, op=label, workers=w, tps=tps))
+                    save()
                     print(f"    w={w:3d} {label:22s} {tps:12.1f}/s", flush=True)
         finally:
             pool.close()
-    for w in levels:
-        for label in ("full verification", "revocation check only"):
-            for scheme in ("AnonCert", "CertChain", "PROCESS"):
-                rows.append(dict(part="verify", scheme=scheme, op=label, workers=w, tps=found[(scheme, label, w)]))
 
 
 def main():
+    faulthandler.enable()  # print a stack trace even if a native library crashes
     args = parse_args(__doc__)
     cfg = load_config(args.config)
     E, A = cfg["exp7_throughput"], cfg["anoncert"]
     out = outdir(cfg, "exp7_throughput")
+    csv_path = f"{out}/exp7_throughput.csv"
+    rows, failed = [], []
+
+    def save():
+        write_csv(csv_path, rows, quiet=True)
+
     be = backend(cfg)
     N = A["N"]
-    print(f"[exp7] backend={be.name}")
+    print(f"[exp7] backend={be.name}, results -> {csv_path}", flush=True)
     p = BCCBF.optimal_params(512 * 8192, 80000, A["bccbf"]["w"])
     sysA = AnonCertSystem(be, N, A["t"], p, escrow_cache=f"{cfg['results_dir']}/params", L_si=A["L_si"])
     cc = CertChainSystem(be, N, m1=1 << 20, m2=1 << 17, k=8)
     ps = ProcessSystem(be, N, n_total=100000, n_revoked_capacity=20000, n_nodes=cfg["fisco"]["nodes"],
                        base_port=18800)
-    rows = []
     try:
-        print("[exp7] (a) on-chain throughput")
-        onchain_part(be, cfg, E, sysA, cc, rows)
-        print("[exp7] (b)(c) verification throughput")
-        verify_part(be, cfg, E, sysA, cc, ps, rows)
+        for name, part in (("(a) on-chain throughput", lambda: onchain_part(be, cfg, E, sysA, cc, rows, save)),
+                           ("(b)(c) verification throughput",
+                            lambda: verify_part(be, cfg, E, sysA, cc, ps, rows, save))):
+            print(f"[exp7] {name}", flush=True)
+            try:
+                part()
+            except Exception:  # noqa: BLE001  keep the other part and the rows measured so far
+                traceback.print_exc()
+                failed.append(name)
+            save()
     finally:
         ps.close()
         be.close()
-    write_csv(f"{out}/exp7_throughput.csv", rows)
+    write_csv(csv_path, rows)
 
     plt = setup_plot()
     fig, axes = plt.subplots(1, 3, figsize=(14, 3.6))
@@ -228,6 +243,9 @@ def main():
         ax.legend(fontsize=8)
     fig.savefig(f"{out}/exp7_throughput.pdf")
     fig.savefig(f"{out}/exp7_throughput.png")
+    if failed:
+        print(f"[exp7] FAILED parts: {failed} (rows measured before the failure are in {csv_path})")
+        sys.exit(1)
     print("[exp7] done")
 
 

@@ -1,0 +1,23 @@
+part,scheme,op,workers,tps,ok,sent,errors,seconds,latency_ms
+tx,AnonCert,issue,1,699.5450872317388,350,350,0,0.5003251489979448,1.4186800000607036
+tx,AnonCert,revoke,1,593.7249977905432,298,298,0,0.5019158720097039,1.6727642654367072
+tx,CertChain,register,1,605.5999697270072,303,303,0,0.5003302760014776,1.6281167916429502
+tx,CertChain,revoke,1,597.4422374858904,299,299,0,0.5004667920002248,1.6523619028323029
+tx,PROCESS,revocation info,1,720.0580753849745,361,361,0,0.5013484499941114,1.3750651634428548
+tx,AnonCert,issue,4,2705.408774222108,1357,1357,0,0.5015877870027907,1.4525007260578129
+tx,AnonCert,revoke,4,2470.776723806485,1239,1239,0,0.5014617419947172,1.6109502129665447
+tx,CertChain,register,4,2416.6435873699306,1213,1213,0,0.501935827996931,1.6168996941521672
+tx,CertChain,revoke,4,2291.7713322241775,1149,1149,0,0.5013589199952548,1.713736453718219
+tx,PROCESS,revocation info,4,2777.76113441979,1395,1395,0,0.5022030090040062,1.4120262193073783
+verify,AnonCert,full verification,1,82.0,,,,,
+verify,CertChain,full verification,1,609.0,,,,,
+verify,PROCESS,full verification,1,247.0,,,,,
+verify,AnonCert,revocation check only,1,150913.0,,,,,
+verify,CertChain,revocation check only,1,650.0,,,,,
+verify,PROCESS,revocation check only,1,282.0,,,,,
+verify,AnonCert,full verification,2,172.0,,,,,
+verify,CertChain,full verification,2,1238.0,,,,,
+verify,PROCESS,full verification,2,471.0,,,,,
+verify,AnonCert,revocation check only,2,308725.0,,,,,
+verify,CertChain,revocation check only,2,1354.0,,,,,
+verify,PROCESS,revocation check only,2,516.0,,,,,

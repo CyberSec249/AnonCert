@@ -1,0 +1,8 @@
+scheme,op,n,gas_mean,gas_std,calldata_mean,record_bytes_mean,all_ok,gas_is_estimate
+AnonCert,issue,10,141310,5407,68,96,True,True
+AnonCert,revoke,10,290386,18399,68,96,True,True
+AnonCert,rollback,1,246224,0,0,96,True,True
+CertChain,register,10,723068,8061,612,608,True,True
+CertChain,revoke,10,724648,19443,612,608,True,True
+PROCESS,revoke(batch=1),10,199192,20049,556,299,True,True
+PROCESS,revoke(batch=10),1,21451,0,145,120,True,True

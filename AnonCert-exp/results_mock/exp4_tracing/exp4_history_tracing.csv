@@ -1,0 +1,10 @@
+scheme,h,ms
+AnonCert (RPC),1,2.5959100001576494
+"AnonCert (local, full verifier)",1,0.004953333245794056
+CertChain (RPC),1,1.575967666667566
+AnonCert (RPC),2,4.135056000147112
+"AnonCert (local, full verifier)",2,0.003604333263259226
+CertChain (RPC),2,2.3516243333385014
+AnonCert (RPC),4,6.864882999858916
+"AnonCert (local, full verifier)",4,0.007266666519475014
+CertChain (RPC),4,4.835472333373521

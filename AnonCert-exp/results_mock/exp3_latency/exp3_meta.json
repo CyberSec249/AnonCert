@@ -1,0 +1,11 @@
+{
+  "backend": "mock",
+  "background_revoked": 400,
+  "bccbf": {
+    "mu": 2048,
+    "W": 64,
+    "w": 4,
+    "kappa": 16,
+    "fpr": 9.675493893272e-13
+  }
+}

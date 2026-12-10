@@ -35,6 +35,7 @@ def main():
             issue_t, issue_off, upd_t, rev_t, ver_t, tr_t = [], [], [], [], [], []
             phases = {}
             last = None
+            sysA.issue(Subject(f"warmup-{var}".encode() * 4), ca_index=1)  # untimed warm-up issuance
             for i in range(E["runs"]):
                 iss = sysA.issue(Subject(f"ablation-{var}-{i}".encode() * 4), ca_index=1 + i % N)
                 issue_t.append(iss.timer.total)

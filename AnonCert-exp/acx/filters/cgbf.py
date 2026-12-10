@@ -85,6 +85,15 @@ class CGBF:
             self.shares[i] = np.frombuffer(share, dtype=np.uint8)
 
 
+class CGBFIndex:
+    """Hash positions only (m, k): all a client needs to build an Alg. 7 query."""
+
+    def __init__(self, m: int, k: int = 3):
+        self.m, self.k = m, k
+
+    idx = CGBF.idx
+
+
 # ----------------------------------------------------------------------------
 # Algorithm 7 and the node response
 # ----------------------------------------------------------------------------

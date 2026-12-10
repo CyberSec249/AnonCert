@@ -55,6 +55,8 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 class NodeService:
+    """Node service as a thread of the current process (shares the live CGBF)."""
+
     def __init__(self, cgbf: CGBF, port: int):
         self.httpd = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
         self.httpd.cgbf = cgbf
@@ -64,6 +66,32 @@ class NodeService:
 
     def stop(self):
         self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+def node_main(cgbf: CGBF, port: int, ready):
+    """Node service in its own process (entry point for multiprocessing)."""
+    httpd = ThreadingHTTPServer(("127.0.0.1", port), _Handler)
+    httpd.cgbf = cgbf
+    ready.set()
+    httpd.serve_forever()
+
+
+class ExternalNodeService:
+    """Node service in a separate process, holding a snapshot of the CGBF. Used for
+    throughput tests, so the node side does not share a Python interpreter with clients."""
+
+    def __init__(self, cgbf: CGBF, port: int, ctx):
+        ready = ctx.Event()
+        self.proc = ctx.Process(target=node_main, args=(cgbf, port, ready), daemon=True)
+        self.proc.start()
+        if not ready.wait(60):
+            raise RuntimeError(f"node service on port {port} did not start")
+        self.port = port
+
+    def stop(self):
+        self.proc.terminate()
+        self.proc.join(5)
 
 
 class ProcessSystem:
@@ -83,6 +111,15 @@ class ProcessSystem:
         self.ports = [s.port for s in self.services]
         self.pool = ThreadPoolExecutor(max_workers=32)
         self.borl_state = []
+
+    def start_external_nodes(self):
+        """Move the node services to separate processes (snapshot of the current CGBF)."""
+        import multiprocessing as mp
+
+        for svc in self.services:
+            svc.stop()
+        ctx = mp.get_context("spawn")
+        self.services = [ExternalNodeService(self.cgbf, port, ctx) for port in self.ports]
 
     def close(self):
         for s in self.services:
@@ -127,43 +164,54 @@ class ProcessSystem:
     # Certificate status check (Fig. 3, Alg. 7)
     def status_check(self, iss: PIssued, length: int = 200, num: int = 2, ca_index: int = 1,
                      timer: PhaseTimer = None, parallel: bool = True):
-        T = timer or PhaseTimer()
-        with T.phase("ownership_proof"):
-            nonce = os.urandom(16)
-            sig = iss.key.sign(b"transcript" + nonce)
-            if not ecdsa_verify(iss.key.pk, b"transcript" + nonce, sig):
-                return False, "bad proof of possession", T
-        with T.phase("signature"):
-            cert = std_x509.load(iss.der)
-            if not std_x509.verify_signature(cert, self.cas[ca_index].pk):
-                return False, "bad signature", T
-        with T.phase("validity_period"):
-            if std_x509.not_after(cert) < time.time():
-                return False, "expired", T
-        with T.phase("revocation_check"):
-            revoked, T.query_bytes = self.revocation_check(iss, length, num, parallel)
-            if revoked:
-                return False, "revoked", T
-        return True, "valid", T
+        return status_check(iss, self.cas[ca_index].pk,
+                            lambda c: self.revocation_check(c, length, num, parallel), timer)
 
     def revocation_check(self, iss: PIssued, length: int = 200, num: int = 2, parallel: bool = True):
         """Alg. 7: k range queries, each split into num XOR shares sent to different nodes.
 
         Returns (revoked, bytes sent to the nodes)."""
-        rs = revocation_status(iss.der)
-        query, _ = query_gen(rs, self.cgbf, length, num)
-        jobs = []
-        for start, ln, pads in query:
-            for pad in pads:
-                port = self.ports[len(jobs) % len(self.ports)]
-                jobs.append((port, start, ln, pad))
-        sent = sum(8 + (ln + 7) // 8 for _p, _s, ln, _pad in jobs)
-        if parallel:
-            res = list(self.pool.map(lambda j: _post(*j), jobs))
-        else:
-            res = [_post(*j) for j in jobs]
-        grouped = [res[i * num:(i + 1) * num] for i in range(len(query))]
-        return restore(grouped) == rs, sent
+        return revocation_check(revocation_status(iss.der), self.cgbf, self.ports, length, num,
+                                self.pool if parallel else None)
+
+
+def status_check(iss: PIssued, ca_pk, revocation_fn, timer: PhaseTimer = None):
+    """Client-side status check; revocation_fn(iss) -> (revoked, query bytes)."""
+    T = timer or PhaseTimer()
+    with T.phase("ownership_proof"):
+        nonce = os.urandom(16)
+        sig = iss.key.sign(b"transcript" + nonce)
+        if not ecdsa_verify(iss.key.pk, b"transcript" + nonce, sig):
+            return False, "bad proof of possession", T
+    with T.phase("signature"):
+        cert = std_x509.load(iss.der)
+        if not std_x509.verify_signature(cert, ca_pk):
+            return False, "bad signature", T
+    with T.phase("validity_period"):
+        if std_x509.not_after(cert) < time.time():
+            return False, "expired", T
+    with T.phase("revocation_check"):
+        revoked, T.query_bytes = revocation_fn(iss)
+        if revoked:
+            return False, "revoked", T
+    return True, "valid", T
+
+
+def revocation_check(rs: bytes, index, ports: list, length: int, num: int, pool=None):
+    """index: CGBF or CGBFIndex (hash positions). Returns (revoked, bytes sent)."""
+    query, _ = query_gen(rs, index, length, num)
+    jobs = []
+    for start, ln, pads in query:
+        for pad in pads:
+            port = ports[len(jobs) % len(ports)]
+            jobs.append((port, start, ln, pad))
+    sent = sum(8 + (ln + 7) // 8 for _p, _s, ln, _pad in jobs)
+    if pool is not None:
+        res = list(pool.map(lambda j: _post(*j), jobs))
+    else:
+        res = [_post(*j) for j in jobs]
+    grouped = [res[i * num:(i + 1) * num] for i in range(len(query))]
+    return restore(grouped) == rs, sent
 
 
 def _post(port: int, start: int, length: int, pad) -> bytes:

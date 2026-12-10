@@ -56,6 +56,23 @@ class EcdsaKey:
         return self.pk.public_bytes(serialization.Encoding.X962,
                                     serialization.PublicFormat.CompressedPoint)
 
+    # picklable, so keys can be handed to worker processes
+    def __getstate__(self):
+        return {"der": self.sk.private_bytes(serialization.Encoding.DER, serialization.PrivateFormat.PKCS8,
+                                             serialization.NoEncryption())}
+
+    def __setstate__(self, state):
+        self.sk = serialization.load_der_private_key(state["der"], password=None)
+        self.pk = self.sk.public_key()
+
+
+def public_key_der(pk) -> bytes:
+    return pk.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+
+
+def load_public_key_der(der: bytes):
+    return serialization.load_der_public_key(der)
+
 
 def ecdsa_verify(pk, msg: bytes, sig: bytes) -> bool:
     try:

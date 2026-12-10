@@ -110,7 +110,7 @@ python experiments/run_all.py --only 3 7
 | ④ 操作追溯 | `exp4_tracing.py` | 每条操作记录的链上代价；沿 pre_oper（AnonCert）/ Last Operation（CertChain）回溯 h 条历史所需时间 | `exp4_record_cost.csv`、`exp4_history_tracing.csv` |
 | ⑤ 验证者隐私 | `exp5_privacy.py` | 匿名集大小（CertChain=1，PROCESS 理论值+实测，AnonCert=全部证书）；PROCESS 查询代价随 len/num 变化；AnonCert 快照同步代价 | `exp5_*.csv`、`exp5_privacy.pdf` |
 | ⑥ 匿名开销（消融） | `exp6_ablation.py` | `full` / `no_escrow`（去掉 CRT 身份托管）/ `single_ca`（单 CA + ECDSA，去掉门限）× 多组 (N,t)：签发各阶段耗时、更新、撤销、验证、追溯、DKG、证书大小 | `exp6_ablation.csv`、`exp6_issue_phases.csv` |
-| ⑦ 系统吞吐 | `exp7_throughput.py` | (a) 并发客户端下链上操作 TPS；(b) 完整验证吞吐；(c) 仅撤销检查吞吐 | `exp7_throughput.csv/pdf` |
+| ⑦ 系统吞吐 | `exp7_throughput.py` | (a) 1–256 个并发线程连续发交易时的链上确认吞吐（SDK 客户端在计时前建好，每个 CA 账户 4 个客户端供各线程共用）；(b) 完整验证吞吐；(c) 仅撤销检查吞吐。(b)(c) 中三个方案的验证者都是独立进程，PROCESS 的节点服务也在独立进程中运行 | `exp7_throughput.csv/pdf` |
 
 消融实验的含义：`full − no_escrow` 为“可问责匿名（身份托管）”的代价，`no_escrow − single_ca` 为“去中心化门限签发”的代价；(N,t) 取值满足 N ≥ 3t − 2。
 
@@ -121,7 +121,8 @@ python experiments/run_all.py --only 3 7
 * `anoncert.N / t`：默认 7 / 3；`max_N` 为创建的 CA 账户数。
 * `dataset`：证书总量 100 万，撤销率 2%–10%，默认 8%。
 * 各实验的规模（内存、次数、并发数等）都在对应小节里，可按需调小以缩短时间。
-* 全量参数下的大致耗时（8 核 VM）：exp1 约 5–10 分钟，exp2/exp4/exp6 各 10–30 分钟（受出块间隔影响），exp3/exp5 几分钟，exp7 约 15 分钟。
+* 全量参数下的大致耗时（8 核 VM）：exp1 约 5–10 分钟，exp2/exp4/exp6 各 10–30 分钟（受出块间隔影响），exp3/exp5 几分钟，exp7 约 20–25 分钟。
+* 所有实验开始前会为每个账户预先建好一个 SDK 客户端（约 10–20 秒），避免客户端启动时间被计入测量。
 
 ---
 

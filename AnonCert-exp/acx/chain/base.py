@@ -61,5 +61,11 @@ class Backend:
         """block.timestamp units per second (FISCO BCOS 3.x uses milliseconds)."""
         return 1000
 
+    def warmup(self, counts: dict):
+        """Prepare connections/clients for {role: count} before a timed measurement."""
+
+    def set_shared(self, shared: bool):
+        """Let concurrent callers share connections (no-op unless the backend pools clients)."""
+
     def close(self):
         pass

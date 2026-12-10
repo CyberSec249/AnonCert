@@ -2,11 +2,16 @@
 
 Each role (admin, ca1..caN, node1..node4) signs with its own account: before a
 ``Bcos3Client`` is created, ``client_config.account_keyfile`` is pointed at the
-role's keystore and the cached class-level signer is cleared.
+role's keystore and the class-level signer is set to that role's signer.
+
+Creating a client (keystore decryption + C-SDK start-up) takes a noticeable
+fraction of a second, so experiments call ``warmup()`` before timing anything;
+otherwise the first use of a role inside a measured region would include it.
 """
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
 import os
 import sys
@@ -47,7 +52,11 @@ class FiscoBackend(Backend):
         cfg.bcos3_config_file = os.path.join(self.sdk_path, "bcos3sdklib", "bcos3_sdk_config.ini")
         cfg.account_keyfile_path = os.path.join(self.sdk_path, "bin", "accounts")
         self._lock = threading.Lock()
-        self._idle = {}
+        self._idle = {}          # role -> clients not in use (exclusive mode)
+        self._clients = {}       # role -> every client created for the role
+        self._signers = {}       # role -> decrypted signer, reused for further clients of the role
+        self._rr = {}            # role -> round-robin counter (shared mode)
+        self.shared = False
         self._all_clients = []
         self._addr = {}
         for role in accounts:
@@ -70,15 +79,38 @@ class FiscoBackend(Backend):
             try:
                 self._cfg.account_keyfile = self.accounts[role]
                 self._cfg.account_password = self.password
+                # load_default_account() skips the keystore when a signer is already set;
+                # the signer is only used to hand the private key to the C SDK.
+                try:
+                    self._Client.default_from_account_signer = self._signers.get(role)
+                except Exception:  # noqa: BLE001
+                    pass
+                cli = self._Client()
+                signer = getattr(cli, "default_from_account_signer", None)
+                if signer is not None:
+                    self._signers.setdefault(role, signer)
                 try:
                     self._Client.default_from_account_signer = None
                 except Exception:  # noqa: BLE001
                     pass
-                cli = self._Client()
             finally:
                 os.chdir(cwd)
             self._all_clients.append(cli)
+            self._clients.setdefault(role, []).append(cli)
         return cli
+
+    def warmup(self, counts: dict):
+        """Create clients ahead of a measurement: counts = {role: number of clients}."""
+        for role, n in counts.items():
+            while len(self._clients.get(role, [])) < n:
+                cli = self._new_client(role)
+                with self._lock:
+                    self._idle.setdefault(role, []).append(cli)
+
+    def set_shared(self, shared: bool):
+        """Shared mode: calls pick the role's existing clients round-robin instead of
+        borrowing one exclusively, so many threads can use a few C-SDK instances."""
+        self.shared = shared
 
     @contextlib.contextmanager
     def client(self, role: str):
@@ -87,6 +119,12 @@ class FiscoBackend(Backend):
         Clients are pooled per role, so the number of C-SDK instances is bounded
         by the peak concurrency instead of growing with every new worker thread.
         """
+        if self.shared and self._clients.get(role):
+            pool = self._clients[role]
+            with self._lock:
+                i = next(self._rr.setdefault(role, itertools.count()))
+            yield pool[i % len(pool)]
+            return
         with self._lock:
             idle = self._idle.setdefault(role, [])
             cli = idle.pop() if idle else None
@@ -178,7 +216,7 @@ class FiscoBackend(Backend):
 
     def close(self):
         with self._lock:
-            clients, self._all_clients, self._idle = self._all_clients, [], {}
+            clients, self._all_clients, self._idle, self._clients = self._all_clients, [], {}, {}
         for cli in clients:
             try:
                 cli.finish()

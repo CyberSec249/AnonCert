@@ -59,18 +59,19 @@ log "Building a 4-node FISCO BCOS ${FISCO_VERSION} Air chain in $FISCO_DIR"
 mkdir -p "$FISCO_DIR"
 cd "$FISCO_DIR"
 if [ ! -f build_chain.sh ]; then
-  if [ "$CN_MIRROR" = "1" ]; then
-    fetch build_chain.sh \
-      "https://gitee.com/FISCO-BCOS/FISCO-BCOS/releases/download/${FISCO_VERSION}/build_chain.sh" \
-      "https://github.com/FISCO-BCOS/FISCO-BCOS/releases/download/${FISCO_VERSION}/build_chain.sh"
-  else
-    fetch build_chain.sh \
-      "https://github.com/FISCO-BCOS/FISCO-BCOS/releases/download/${FISCO_VERSION}/build_chain.sh" \
-      "https://gitee.com/FISCO-BCOS/FISCO-BCOS/releases/download/${FISCO_VERSION}/build_chain.sh"
-  fi
+  fetch build_chain.sh \
+    "https://github.com/FISCO-BCOS/FISCO-BCOS/releases/download/${FISCO_VERSION}/build_chain.sh" \
+    "https://raw.githubusercontent.com/FISCO-BCOS/FISCO-BCOS/${FISCO_VERSION}/tools/BcosAirBuilder/build_chain.sh"
   chmod u+x build_chain.sh
 fi
+# build_chain.sh always fetches tassl from a COS mirror that now answers 403.
+# tassl is only needed for SM (guomi) certificates; for ECDSA the system openssl works.
+if [ ! -e "$HOME/.fisco/tassl-1.1.1b" ]; then
+  mkdir -p "$HOME/.fisco"
+  ln -sf "$(command -v openssl)" "$HOME/.fisco/tassl-1.1.1b"
+fi
 if [ ! -d nodes/127.0.0.1 ]; then
+  rm -rf nodes
   bash build_chain.sh -l 127.0.0.1:4 -p 30300,20200
 fi
 bash nodes/127.0.0.1/start_all.sh || true

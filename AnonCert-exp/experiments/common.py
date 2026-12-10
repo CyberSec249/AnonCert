@@ -35,10 +35,18 @@ def load_config(path: str) -> dict:
     return cfg
 
 
-def backend(cfg):
+def backend(cfg, warmup: bool = True):
+    """Chain backend; by default one client per account is created up front, so that no
+    experiment pays SDK client start-up inside a timed region."""
     from acx.chain.fisco import make_backend
 
-    return make_backend(cfg)
+    be = make_backend(cfg)
+    if warmup:
+        t0 = time.perf_counter()
+        be.warmup({role: 1 for role in be.roles()})
+        if be.name != "mock":
+            print(f"[backend] {len(be.roles())} accounts connected in {time.perf_counter() - t0:.1f}s", flush=True)
+    return be
 
 
 def outdir(cfg, name: str) -> str:

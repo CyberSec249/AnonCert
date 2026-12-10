@@ -91,27 +91,7 @@ class CertChainSystem:
 
     # ------------------------------------------------------------------ client side
     def validate(self, iss: CCIssued, ca_index: int = 1, timer: PhaseTimer = None):
-        T = timer or PhaseTimer()
-        with T.phase("ownership_proof"):
-            nonce = os.urandom(16)
-            sig = iss.key.sign(b"transcript" + nonce)  # server side (TLS CertificateVerify)
-            if not ecdsa_verify(iss.key.pk, b"transcript" + nonce, sig):
-                return False, "bad proof of possession", T
-        with T.phase("signature"):
-            cert = std_x509.load(iss.der)
-            if not std_x509.verify_signature(cert, self.cas[ca_index].pk):
-                return False, "bad signature", T
-        with T.phase("validity_period"):
-            if std_x509.not_after(cert) < time.time():
-                return False, "expired", T
-        with T.phase("revocation_check"):  # VerReq to a bookkeeper (RPC)
-            exists, status, path = self.check_status(iss)
-            T.path = path
-            if not exists:
-                return False, "operation not on chain", T
-            if status == 0:
-                return False, "revoked", T
-        return True, "valid", T
+        return validate_cert(iss, self.cas[ca_index].pk, self.check_status, timer)
 
     def check_status(self, iss: CCIssued):
         """Certificate-specific status query (checkStatus RPC): (exists, status, path length)."""
@@ -126,3 +106,28 @@ class CertChainSystem:
             hops += 1
             idx = int(last)
         return hops
+
+
+def validate_cert(iss: CCIssued, ca_pk, check_status, timer: PhaseTimer = None):
+    """Client validation (Algorithm 2 of CertChain); check_status(iss) -> (exists, status, path)."""
+    T = timer or PhaseTimer()
+    with T.phase("ownership_proof"):
+        nonce = os.urandom(16)
+        sig = iss.key.sign(b"transcript" + nonce)  # server side (TLS CertificateVerify)
+        if not ecdsa_verify(iss.key.pk, b"transcript" + nonce, sig):
+            return False, "bad proof of possession", T
+    with T.phase("signature"):
+        cert = std_x509.load(iss.der)
+        if not std_x509.verify_signature(cert, ca_pk):
+            return False, "bad signature", T
+    with T.phase("validity_period"):
+        if std_x509.not_after(cert) < time.time():
+            return False, "expired", T
+    with T.phase("revocation_check"):  # VerReq to a bookkeeper (RPC)
+        exists, status, path = check_status(iss)
+        T.path = path
+        if not exists:
+            return False, "operation not on chain", T
+        if status == 0:
+            return False, "revoked", T
+    return True, "valid", T
